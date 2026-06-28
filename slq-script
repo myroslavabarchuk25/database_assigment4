@@ -1,0 +1,189 @@
+create database assigment4;
+
+
+erDiagram
+    PATIENTS {
+        SERIAL ID PRIMARY KEY 
+        VARCHAR(100) FULL_NAME
+        DATE DATE_OF_BIRTH
+        VARCHAR(20) PHONE
+        VARCHAR(100) EMAIL UNIQUE
+        BOOLEAN ACTIVE 
+    }
+	
+    DOCTORS {
+        SERIAL ID PRIMARY KEY 
+        VARCHAR(100) FULL_NAME
+        VARCHAR (100) SPECIALITY
+        VARCHAR(20) PHONE
+        VARCHAR(100) EMAIL UNIQUE 
+        BOOLEAN ACTIVE
+    }
+
+    APPOINTMENTS {
+        SERIAL ID PRIMARY KEY 
+        INT PATIENT_ID FOREIGN key 
+        INT DOCTOR_ID FOREIGN key
+        DATE APPOINTMENT_DATE
+        TIME START_TIME
+        TIME END_TIME
+        VARCHAR(100) STATUS
+    }
+    
+    PRESCRIPTIONS {
+        SERIAL ID PRIMARY KEY 
+        INT PATIENT_ID FOREIGN key
+        INT DOCTOR_ID FOREIGN key
+        DATE ISSUE_DATE
+        VARCHAR(500) PRESCRIPTION
+    }
+    
+    PATIENT ||--o{ APPOINTMENTS: "books"
+    DOCTORS ||--o{ APPOINTMENTS: "conduct"
+	PATIENT ||--o{ PRESCRIPTION: "receives"
+    DOCTORS ||--o{ PRESCRIPTION: "writes"
+    
+    create table patients (
+    	id serial primary key,
+    	full_name varchar(100) not null,
+    	date_of_birth date,
+    	phone varchar(20),
+    	email varchar(100) unique,
+    	active boolean default true
+    );
+    
+    create table doctors (
+    	id serial primary key,
+    	full_name varchar(100) not null,
+    	speciality varchar(100),
+    	phone varchar(20),
+    	email varchar(100) unique,
+    	active boolean default true
+    );
+    
+    create table appointments(
+    	id serial primary key,
+    	patient_id int references patients(id),
+    	doctor_id int references doctors(id),
+    	appointment_date date not null,
+    	start_time time not null,
+    	end_time time not null,
+    	status varchar(20) check(status in ('Scheduled', 'Completed', 'Cancelled'))
+    );
+    
+    create table prescriptions(
+    	id serial primary key,
+    	patient_id int references patients(id),
+    	doctor_id int references doctors(id),
+    	issue_date date not null,
+    	prescription varchar(500)
+    );
+--Оптимізація--------------------------------------
+explain analyze
+select *
+from appointments
+where patient_id = 93745;
+
+explain analyze
+select *
+from appointments
+where doctor_id = 4856;
+
+explain analyze
+select *
+from appointments
+where appointment_date = '2026-06-28';
+ 
+--Для прискорення пошуку за пацієнтом
+create index idx_appointments_patient on appointments(patient_id);
+--Для прискорення пошуку за лікарем
+create index idx_appointments_doctor on appointments(doctor_id);
+--Для прискорення пошуку за датою прийому
+create index idx_appointments_date on appointments(appointment_date);
+
+--Створення користувачів----------------------------------------
+
+--Адміністратор має всі права
+create user hospital_admin with password 'admin1234';
+grant all privileges on database assigment4 to hospital_admin;
+
+--Піцієнт може лише читати свої прийоми та рецепти
+create user patient_user with password 'patient1234';
+grant select on appointments, prescriptions to patient_user;
+
+--Лікар може читати і додавати прийоми і рецепти
+create user doctor_user with password 'doctor1234';
+grant select, insert on appointments, prescriptions to doctor_user;
+
+--View - Показує сьогоднішні прийоми----------------------
+
+create view today_appointments as
+select a.id,
+	p.full_name as patient,
+	d.full_name as doctor,
+	a.appointment_date,
+	a.start_time,
+	a.status
+from appointments a 
+join patients p on a.patient_id = p.id
+join doctors d on a.doctor_id = d.id
+where a.appointment_date = current_date;
+
+select *
+from today_appointments;
+
+--Procedure-для швидкого додавання нового прийому--------------
+
+create or replace procedure add_appointment(
+	p_patient int,
+	p_doctor int,
+	p_date date,
+	p_start time,
+	p_end time
+)
+language plpgsql
+as $$
+begin
+	insert into appointments(
+		patient_id, 
+		doctor_id, 
+		appointment_date, 
+		start_time,
+		end_time,
+		status
+	)
+	values(
+		p_patient,
+		p_doctor, 
+		p_date, 
+		p_start, 
+		p_end,
+		'Scheduled'
+	);
+end;
+$$;
+
+call add_appointment(1, 2, '2026-06-29', '10:00', '10:20');
+
+--Trigger----------------------------------------------
+
+--Якщо дата прийому прийому вде булаб то статус автоматично Completed
+create or replace function update_status_on_end()
+returns trigger
+language plpgsql
+as $$
+begin
+    if new.appointment_date < current_date then
+    	new.status := 'Completed';
+    end if;
+    return new;
+end;
+$$;
+--Створення тригера який спрацьовуватиме перед кожним update в appointments
+create trigger tg_update_status
+before update on appointments
+for each row
+execute function update_status_on_end();
+
+
+
