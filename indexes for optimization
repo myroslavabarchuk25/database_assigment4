@@ -1,0 +1,92 @@
+--Пошук по пацієнту-----------------------------------------------------------------------------------------------------------------
+explain analyze
+select *
+from appointments
+where patient_id = 93745;
+
+create index idx_appointments_patient on appointments(patient_id);
+
+Без індексу: 20.515 ms
+
+Seq Scan on appointments  (cost=0.00..4372.00 rows=3 width=42) (actual time=6.142..19.622 rows=3.00 loops=1)
+  Filter: (patient_id = 93745)
+  Rows Removed by Filter: 199998
+  Buffers: shared hit=1872 dirtied=1
+Planning:
+  Buffers: shared hit=6 dirtied=1
+Planning Time: 0.864 ms
+Execution Time: 19.651 ms
+
+З індексом: 2.432 ms
+
+Bitmap Heap Scan on appointments  (cost=4.44..16.12 rows=3 width=42) (actual time=0.098..0.100 rows=3.00 loops=1)
+  Recheck Cond: (patient_id = 93745)
+  Heap Blocks: exact=3
+  Buffers: shared hit=3 read=3
+  ->  Bitmap Index Scan on idx_appointments_patient  (cost=0.00..4.44 rows=3 width=0) (actual time=0.083..0.083 rows=3.00 loops=1)
+        Index Cond: (patient_id = 93745)
+        Index Searches: 1
+        Buffers: shared read=3
+Planning:
+  Buffers: shared hit=38 read=3
+Planning Time: 2.315 ms
+Execution Time: 0.117 ms
+
+
+--Пошук по лікарю---------------------------------------------------------------------------------------------------------------------
+
+explain analyze
+select *
+from appointments
+where doctor_id = 4856;
+
+create index idx_appointments_doctor on appointments(doctor_id);
+
+Без індексу: 11.934 ms
+
+Seq Scan on appointments  (cost=0.00..4372.00 rows=40 width=42) (actual time=0.415..11.810 rows=47.00 loops=1)
+  Filter: (doctor_id = 4856)
+  Rows Removed by Filter: 199954
+  Buffers: shared hit=1872
+Planning Time: 0.085 ms
+Execution Time: 11.849 ms
+
+
+З індексом: 0.253 ms
+
+  Buffers: shared hit=48
+  ->  Bitmap Index Scan on idx_appointments_doctor  (cost=0.00..4.59 rows=40 width=0) (actual time=0.020..0.020 rows=47.00 loops=1)
+        Index Cond: (doctor_id = 4856)
+        Index Searches: 1
+        Buffers: shared hit=2
+Planning Time: 0.130 ms
+Execution Time: 0.123 ms
+--Пошук по дати прийому----------------------------------------------------------------------------------------------------------------
+
+explain analyze
+select *
+from appointments
+where appointment_date = '2026-06-28';
+
+create index idx_appointments_date on appointments(appointment_date);
+
+Без індексу: 20.18 ms
+
+Seq Scan on appointments  (cost=0.00..4372.00 rows=543 width=42) (actual time=0.048..20.032 rows=558.00 loops=1)
+  Filter: (appointment_date = '2026-06-28'::date)
+  Rows Removed by Filter: 199443
+  Buffers: shared hit=1872
+Planning Time: 0.095 ms
+Execution Time: 20.085 ms
+
+З індексом: 0.973 ms
+
+  Buffers: shared hit=480 read=2
+  ->  Bitmap Index Scan on idx_appointments_date  (cost=0.00..8.37 rows=543 width=0) (actual time=0.205..0.205 rows=558.00 loops=1)
+        Index Cond: (appointment_date = '2026-06-28'::date)
+        Index Searches: 1
+        Buffers: shared read=2
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.155 ms
+Execution Time: 0.818 ms
